@@ -108,8 +108,16 @@
     </div>
     <p class="body-copy body-copy-wide">Весь флот целиком, включая чужие ноды: свои помечены отдельно.</p>
 
-    <div v-if="nodes.length" class="fed-node-list mt-2">
-      <div v-for="n in nodes" :key="n.id" class="fed-node-row">
+    <OneuiInput
+      v-if="nodes.length"
+      v-model="query"
+      type="search"
+      label="Поиск нод"
+      placeholder="Имя, ID, донор или статус"
+      class="mt-4"
+    />
+    <div v-if="total" class="fed-node-list mt-2">
+      <div v-for="n in paged" :key="n.id" class="fed-node-row">
         <div class="min-w-0 flex-1">
           <div class="flex flex-wrap items-center gap-2">
             <span class="admin-mono text-[15px]">{{ n.hostname || n.id.slice(0, 8) }}</span>
@@ -154,11 +162,14 @@
         </div>
       </div>
     </div>
-    <p v-else class="admin-muted mt-4">Нод пока нет.</p>
+    <p v-else class="admin-muted mt-4">{{ query.trim() ? 'Ноды не найдены.' : 'Нод пока нет.' }}</p>
+    <SamsungPager v-model:page="page" :total="total" :per-page="perPage" />
   </section>
 </template>
 
 <script setup>
+import { useListPage } from '@/utils/useListPage.js';
+import SamsungPager from '@/components/controls/SamsungPager.vue';
 import { computed, onMounted, reactive, ref } from 'vue';
 import { ArrowUpDown, Cpu, Fingerprint, Plug, RefreshCw, Save } from 'lucide-vue-next';
 import { formatBytes } from '@/utils/format';
@@ -190,6 +201,15 @@ const notice = ref('');
 const saving = ref(false);
 const restarting = ref(false);
 const nodes = ref([]);
+const { query, page, total, paged, perPage } = useListPage(nodes, (n) => [
+  n.id,
+  n.hostname,
+  n.donor_id,
+  n.state,
+  n.reality_dest,
+  n.online ? 'онлайн' : 'оффлайн',
+  n.mine ? 'моя' : '',
+]);
 
 const onlineCount = computed(() => nodes.value.filter((n) => n.online).length);
 const bytes = (v) => formatBytes(v || 0);

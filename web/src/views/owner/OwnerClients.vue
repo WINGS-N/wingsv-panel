@@ -5,8 +5,15 @@
   >
     <p v-if="loadError" class="state-error">{{ loadError }}</p>
     <SamsungSectionLoader v-else-if="!loaded" />
+    <OneuiInput
+      v-model="query"
+      type="search"
+      label="Поиск клиентов"
+      placeholder="Имя, ID, владелец, устройство или версия"
+      class="mt-4"
+    />
 
-    <table v-if="clients.length" class="admin-table">
+    <table v-if="loaded && !loadError && clients.length" class="admin-table">
       <thead>
         <tr>
           <th>Имя</th>
@@ -19,39 +26,49 @@
       </thead>
       <tbody>
         <tr v-for="c in clients" :key="c.id" class="admin-row" @click="openClient(c.id)">
-          <td>
-            <div class="admin-row-name">{{ c.name }}</div>
-            <div class="admin-muted">
-              <code class="admin-mono">{{ c.id }}</code>
+          <td data-label="Имя">
+            <div>
+              <router-link
+                class="admin-row-name"
+                :to="{ name: 'admin-client-detail', params: { id: c.id } }"
+                @click.stop
+                >{{ c.name || c.id }}</router-link
+              >
+              <div class="admin-muted">
+                <code class="admin-mono">{{ c.id }}</code>
+              </div>
             </div>
           </td>
-          <td>
+          <td data-label="Владелец">
             <div class="owner-cell">
               <img class="owner-cell-avatar" :src="ownerAvatarUrl(c)" :alt="`Аватар ${c.owner_username}`" />
               <span>{{ c.owner_username }}</span>
             </div>
           </td>
-          <td>{{ c.device_model || '—' }}</td>
-          <td>{{ c.os_version || '—' }} · {{ c.app_version || '—' }}</td>
-          <td>
+          <td data-label="Устройство">{{ c.device_model || '—' }}</td>
+          <td data-label="OS · WINGS V">{{ c.os_version || '—' }} · {{ c.app_version || '—' }}</td>
+          <td data-label="Статус">
             <SamsungPill :variant="c.online ? 'online' : 'offline'">
               {{ c.online ? 'Онлайн' : 'Оффлайн' }}
             </SamsungPill>
           </td>
-          <td>{{ formatTs(c.last_seen_at) }}</td>
+          <td data-label="Последний контакт">{{ formatTs(c.last_seen_at) }}</td>
         </tr>
       </tbody>
     </table>
 
-    <p v-else-if="loaded" class="admin-muted mt-4">Клиентов пока нет.</p>
+    <p v-else-if="loaded && !loadError" class="admin-muted mt-4">
+      {{ query.trim() ? 'Клиенты не найдены.' : 'Клиентов пока нет.' }}
+    </p>
 
-    <SamsungPager v-model:page="page" :total="total" :per-page="perPage" />
+    <SamsungPager v-if="loaded && !loadError" v-model:page="page" :total="total" :per-page="perPage" />
   </SamsungCard>
 </template>
 
 <script setup>
+import OneuiInput from '@/components/controls/OneuiInput.vue';
 import SamsungPager from '@/components/controls/SamsungPager.vue';
-import { onMounted, ref, watch } from 'vue';
+import { onMounted, onBeforeUnmount, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { avatarUrlFor } from '@/stores/auth.js';
 import SamsungCard from '@/components/layout/SamsungCard.vue';
@@ -69,20 +86,39 @@ const page = ref(1);
 const perPage = 50;
 const loaded = ref(false);
 const loadError = ref('');
+const query = ref('');
+let controller;
+let searchTimer;
 
 async function load() {
+  clearTimeout(searchTimer);
+  controller?.abort();
+  const request = new AbortController();
+  controller = request;
+  loaded.value = false;
+  loadError.value = '';
   try {
-    const res = await fetch(`/api/owner/clients?limit=${perPage}&offset=${(page.value - 1) * perPage}`, {
+    const params = new URLSearchParams({
+      limit: String(perPage),
+      offset: String((page.value - 1) * perPage),
+      q: query.value.trim(),
+    });
+    const res = await fetch(`/api/owner/clients?${params}`, {
       credentials: 'include',
+      signal: request.signal,
     });
     if (!res.ok) throw new Error(await res.text());
     const body = await res.json();
+    if (request.signal.aborted) return;
     clients.value = body.clients || [];
     total.value = Number(body.total || 0);
+    const lastPage = Math.max(1, Math.ceil(total.value / perPage));
+    if (page.value > lastPage) page.value = lastPage;
   } catch (err) {
+    if (request.signal.aborted) return;
     loadError.value = err.message;
   } finally {
-    loaded.value = true;
+    if (!request.signal.aborted) loaded.value = true;
   }
 }
 
@@ -100,6 +136,18 @@ function formatTs(iso) {
 }
 
 watch(page, load);
+watch(query, () => {
+  controller?.abort();
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => {
+    if (page.value !== 1) page.value = 1;
+    else load();
+  }, 250);
+});
+onBeforeUnmount(() => {
+  clearTimeout(searchTimer);
+  controller?.abort();
+});
 
 onMounted(load);
 </script>

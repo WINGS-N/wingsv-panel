@@ -6,10 +6,10 @@
   >
     <p v-if="loadError" class="state-error">{{ loadError }}</p>
     <div class="wg-filter mt-2">
-      <OneuiInput v-model.trim="query" label="Поиск" placeholder="клиент, нода, адрес или ключ" />
+      <OneuiInput v-model="query" type="search" label="Поиск" placeholder="Клиент, нода, адрес или ключ" />
     </div>
     <ul class="admin-list mt-4">
-      <li v-for="p in filtered" :key="p.client_id + p.node_id" class="session-row">
+      <li v-for="p in paged" :key="p.client_id + p.node_id" class="session-row">
         <div class="wg-peer-main">
           <strong class="session-row-actor">{{ p.client_name || p.client_id }}</strong>
           <span class="admin-muted ml-2">на {{ p.node_name || p.node_id }}</span>
@@ -23,15 +23,20 @@
           Отозвать
         </SamsungButton>
       </li>
-      <li v-if="!filtered.length" class="session-row">
+      <li v-if="!total && !loading && !loadError" class="session-row">
         <span class="admin-muted">{{ peers.length ? 'Ничего не найдено.' : 'Выданных пиров пока нет.' }}</span>
       </li>
     </ul>
+    <SamsungSectionLoader v-if="loading && !peers.length" />
+    <SamsungPager v-model:page="page" :total="total" :per-page="perPage" />
   </SamsungCard>
 </template>
 
 <script setup>
 import { computed, onMounted, ref } from 'vue';
+import { useListPage } from '@/utils/useListPage.js';
+import SamsungPager from '@/components/controls/SamsungPager.vue';
+import SamsungSectionLoader from '@/components/layout/SamsungSectionLoader.vue';
 import SamsungButton from '@/components/layout/SamsungButton.vue';
 import SamsungCard from '@/components/layout/SamsungCard.vue';
 import OneuiInput from '@/components/controls/OneuiInput.vue';
@@ -46,20 +51,19 @@ const props = defineProps({
 
 const peers = ref([]);
 const loadError = ref('');
-const query = ref('');
+const loading = ref(true);
 const revoking = ref('');
 const formatTs = formatUnix;
 
-const filtered = computed(() => {
-  const q = query.value.toLowerCase();
-  const scoped = props.nodeId ? peers.value.filter((p) => p.node_id === props.nodeId) : peers.value;
-  if (!q) return scoped;
-  return scoped.filter((p) =>
-    [p.client_name, p.client_id, p.node_name, p.node_id, p.allowed_ips, p.public_key]
-      .filter(Boolean)
-      .some((v) => v.toLowerCase().includes(q)),
-  );
-});
+const scoped = computed(() => (props.nodeId ? peers.value.filter((p) => p.node_id === props.nodeId) : peers.value));
+const { query, page, total, paged, perPage } = useListPage(scoped, (p) => [
+  p.client_name,
+  p.client_id,
+  p.node_name,
+  p.node_id,
+  p.allowed_ips,
+  p.public_key,
+]);
 
 function shortKey(key) {
   if (!key) return '—';
@@ -67,6 +71,7 @@ function shortKey(key) {
 }
 
 async function load() {
+  loading.value = true;
   try {
     const res = await fetch(`${props.apiBase}/wgpeers`, { credentials: 'include' });
     if (!res.ok) throw new Error(await res.text());
@@ -75,6 +80,8 @@ async function load() {
     loadError.value = '';
   } catch (err) {
     loadError.value = err.message || 'Не удалось загрузить пиры';
+  } finally {
+    loading.value = false;
   }
 }
 

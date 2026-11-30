@@ -1,7 +1,8 @@
 <template>
   <div class="oneui-field">
-    <label v-if="label" class="field-label">{{ label }}</label>
+    <label v-if="label" :for="inputId" class="field-label">{{ label }}</label>
     <input
+      :id="inputId"
       :type="type"
       :class="['text-input', narrow ? 'form-input-narrow' : '']"
       :value="modelValue"
@@ -20,6 +21,9 @@
 </template>
 
 <script setup>
+import { useId } from 'vue';
+
+const inputId = useId();
 defineProps({
   modelValue: { type: [String, Number], default: '' },
   type: { type: String, default: 'text' },

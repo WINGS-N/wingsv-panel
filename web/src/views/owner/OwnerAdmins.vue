@@ -13,20 +13,28 @@
     <p v-if="loadError" class="state-error">{{ loadError }}</p>
     <SamsungSectionLoader v-else-if="!adminsLoaded" />
 
-    <table v-if="admins.length" class="admin-table">
+    <OneuiInput
+      v-if="adminsLoaded && admins.length"
+      v-model="query"
+      type="search"
+      label="Поиск участников"
+      placeholder="Логин или роль"
+      class="mt-4"
+    />
+    <table v-if="total" class="admin-table">
       <thead>
         <tr>
           <th>Логин</th>
           <th>Роль</th>
           <th>Клиентов</th>
-          <th>Online</th>
+          <th>Онлайн</th>
           <th>Создан</th>
           <th>Последний вход</th>
           <th></th>
         </tr>
       </thead>
       <tbody>
-        <tr v-for="a in admins" :key="a.id" class="admin-row">
+        <tr v-for="a in paged" :key="a.id" class="admin-row">
           <td data-label="Логин">
             <div class="admin-identity">
               <img class="admin-identity-avatar" :src="avatarUrlFor(a)" :alt="`Аватар ${a.username}`" />
@@ -45,7 +53,7 @@
             </SamsungPill>
           </td>
           <td data-label="Клиентов">{{ a.clients_total }}</td>
-          <td data-label="Online">{{ a.clients_online }}</td>
+          <td data-label="Онлайн">{{ a.clients_online }}</td>
           <td data-label="Создан">{{ formatTs(a.created_at) }}</td>
           <td data-label="Последний вход">{{ formatTs(a.last_login_at) }}</td>
           <td class="admin-row-actions" data-label="Действия">
@@ -80,6 +88,11 @@
         </tr>
       </tbody>
     </table>
+
+    <p v-if="adminsLoaded && !total && !loadError" class="admin-muted mt-4">
+      {{ query.trim() ? 'Участники не найдены.' : 'Участников пока нет.' }}
+    </p>
+    <SamsungPager v-model:page="page" :total="total" :per-page="perPage" />
 
     <h3 class="admin-section-subtitle mt-6">Регистрация</h3>
     <div class="mt-2">
@@ -247,6 +260,8 @@
 </template>
 
 <script setup>
+import { useListPage } from '@/utils/useListPage.js';
+import SamsungPager from '@/components/controls/SamsungPager.vue';
 import { computed, onMounted, ref } from 'vue';
 import {
   Clock,
@@ -272,6 +287,12 @@ import SamsungPill from '@/components/layout/SamsungPill.vue';
 import SamsungSectionLoader from '@/components/layout/SamsungSectionLoader.vue';
 
 const admins = ref([]);
+const { query, page, total, paged, perPage } = useListPage(admins, (a) => [
+  a.username,
+  a.role,
+  a.panel_requested ? 'просит панель' : '',
+  a.panel_access ? 'панель' : 'участник',
+]);
 const adminsLoaded = ref(false);
 const invites = ref([]);
 const loadError = ref('');

@@ -13,6 +13,7 @@
     </p>
     <p v-if="loadError" class="state-error">{{ loadError }}</p>
     <p v-else-if="note" class="state-hint">{{ note }}</p>
+    <p v-if="formError && !addOpen" class="state-error">{{ formError }}</p>
 
     <div class="actions-row mt-4">
       <SamsungButton @click="openAdd">
@@ -30,8 +31,15 @@
 
   <section v-if="sources.length" class="surface-card mt-6">
     <h2 class="section-title">Источники</h2>
+    <OneuiInput
+      v-model="query"
+      type="search"
+      label="Поиск источников"
+      placeholder="Вендор, ID или устройство"
+      class="mt-4"
+    />
     <div class="fed-cards">
-      <div v-for="source in sources" :key="source.id" class="fed-card">
+      <div v-for="source in paged" :key="source.id" class="fed-card">
         <div class="fed-card-head">
           <span class="fed-card-name">{{ source.vendor || source.id }}</span>
           <span class="admin-pill shrink-0" :class="source.enabled ? 'is-online' : 'is-offline'">
@@ -68,6 +76,8 @@
         </div>
       </div>
     </div>
+    <p v-if="!total" class="admin-muted mt-4">Источники не найдены.</p>
+    <SamsungPager v-model:page="page" :total="total" :per-page="perPage" />
   </section>
 
   <SamsungModal v-model="addOpen" title="Новый источник" :busy="busy">
@@ -93,6 +103,8 @@
 </template>
 
 <script setup>
+import { useListPage } from '@/utils/useListPage.js';
+import SamsungPager from '@/components/controls/SamsungPager.vue';
 import { onMounted, reactive, ref } from 'vue';
 import { Plus, Power, Trash2 } from 'lucide-vue-next';
 import SamsungButton from '@/components/layout/SamsungButton.vue';
@@ -101,6 +113,11 @@ import SamsungModal from '@/components/layout/SamsungModal.vue';
 
 const enabled = ref(false);
 const sources = ref([]);
+const { query, page, total, paged, perPage } = useListPage(
+  sources,
+  (s) => [s.vendor, s.id, s.device_id, s.enabled ? 'включён' : 'выключен'],
+  12,
+);
 const minConfidence = ref(95);
 const loadError = ref('');
 const note = ref('');

@@ -34,8 +34,17 @@
       </SamsungButton>
     </div>
 
-    <div v-if="invites.length" class="fed-cards">
-      <div v-for="it in invites" :key="it.token" class="fed-card">
+    <OneuiInput
+      v-if="invites.length"
+      v-model="query"
+      type="search"
+      label="Поиск приглашений"
+      placeholder="Код, ссылка или статус"
+      class="mt-4"
+    />
+    <SamsungSectionLoader v-if="loading && !invites.length" />
+    <div v-if="total" class="fed-cards">
+      <div v-for="it in paged" :key="it.token" class="fed-card">
         <div class="fed-card-head">
           <span class="admin-mono min-w-0 flex-1 truncate text-[15px]">{{ it.token }}</span>
           <span class="admin-pill shrink-0" :class="it.spent ? 'is-offline' : 'is-online'">
@@ -64,7 +73,10 @@
         </div>
       </div>
     </div>
-    <p v-else-if="!loading" class="admin-muted mt-4">Вы пока никого не приглашали.</p>
+    <p v-else-if="!loading && !loadError" class="admin-muted mt-4">
+      {{ query.trim() ? 'Приглашения не найдены.' : 'Вы пока никого не приглашали.' }}
+    </p>
+    <SamsungPager v-model:page="page" :total="total" :per-page="perPage" />
   </section>
 
   <SamsungModal v-model="createOpen" title="Новый код" :busy="creating">
@@ -83,6 +95,9 @@
 </template>
 
 <script setup>
+import { useListPage } from '@/utils/useListPage.js';
+import SamsungPager from '@/components/controls/SamsungPager.vue';
+import SamsungSectionLoader from '@/components/layout/SamsungSectionLoader.vue';
 import { onMounted, ref } from 'vue';
 import { Plus, Ticket, Trash2 } from 'lucide-vue-next';
 import SamsungButton from '@/components/layout/SamsungButton.vue';
@@ -92,6 +107,11 @@ import CopyableValue from '@/components/domain/CopyableValue.vue';
 import InviteHero from '@/components/domain/InviteHero.vue';
 
 const invites = ref([]);
+const { query, page, total, paged, perPage } = useListPage(
+  invites,
+  (it) => [it.token, it.link, it.spent ? 'исчерпан' : 'годен'],
+  12,
+);
 const loading = ref(false);
 const creating = ref(false);
 const createOpen = ref(false);
