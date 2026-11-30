@@ -337,7 +337,7 @@ func (h *Handler) handleAllClients(w http.ResponseWriter, r *http.Request, _ sto
 		briefByID[a.ID] = adminBrief{name: a.Username, avatarVer: a.AvatarVersion}
 	}
 	limit, offset := pageParams(r, 50)
-	clients, total, err := h.store.PageAllClients(int(limit), int(offset))
+	clients, total, err := h.store.PageAllClients(int(limit), int(offset), r.URL.Query().Get("q"))
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return

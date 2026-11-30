@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"strings"
 	"time"
 
 	"gorm.io/gorm"
@@ -213,8 +214,19 @@ func (s *Store) ListAllClients() ([]Client, error) {
 }
 
 // PageAllClients - то же для всей платформы
-func (s *Store) PageAllClients(limit, offset int) ([]Client, int64, error) {
-	return s.pageClients(s.gdb.Session(&gorm.Session{}), limit, offset)
+func (s *Store) PageAllClients(limit, offset int, search ...string) ([]Client, int64, error) {
+	q := s.gdb.Session(&gorm.Session{})
+	if len(search) > 0 {
+		for _, term := range strings.Fields(strings.ToLower(search[0])) {
+			pattern := "%" + strings.NewReplacer("!", "!!", "%", "!%", "_", "!_").Replace(term) + "%"
+			q = q.Where(`(LOWER(clients.id) LIKE ? ESCAPE '!' OR LOWER(clients.name) LIKE ? ESCAPE '!'
+				OR LOWER(clients.device_model) LIKE ? ESCAPE '!' OR LOWER(clients.os_version) LIKE ? ESCAPE '!'
+				OR LOWER(clients.app_version) LIKE ? ESCAPE '!'
+				OR owner_admin_id IN (SELECT id FROM admins WHERE LOWER(username) LIKE ? ESCAPE '!'))`,
+				pattern, pattern, pattern, pattern, pattern, pattern)
+		}
+	}
+	return s.pageClients(q, limit, offset)
 }
 
 func (s *Store) pageClients(q *gorm.DB, limit, offset int) ([]Client, int64, error) {
@@ -222,7 +234,7 @@ func (s *Store) pageClients(q *gorm.DB, limit, offset int) ([]Client, int64, err
 	if err := q.Model(&dbmodel.Client{}).Count(&total).Error; err != nil {
 		return nil, 0, err
 	}
-	q = q.Model(&dbmodel.Client{}).Order("created_at DESC")
+	q = q.Model(&dbmodel.Client{}).Order("created_at DESC, id DESC")
 	if limit > 0 {
 		q = q.Limit(limit).Offset(offset)
 	}
